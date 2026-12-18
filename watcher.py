@@ -2,8 +2,8 @@
 
 Alerts: a GitHub issue that mentions the owner (GitHub emails it) and, if NTFY_TOPIC is set, a phone push.
 Booking: with VHS_EMAIL_<WHO> / VHS_PASSWORD_<WHO> set, books each person once, wife first, on the
-earliest date with a free place between BOOK_FROM and BOOK_TO. Every booking attempt is recorded as an
-issue titled 'AUTO-BOOKING <who>: ...'; those issues are the record that stops a second booking.
+earliest date with a free place between BOOK_FROM and BOOK_TO. After 'Kostenpflichtig buchen' is clicked, an issue
+'AUTO-BOOKING <who>: ...' records it, and that person is never booked again, whatever the result.
 """
 import datetime, html, http.cookiejar, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from html.parser import HTMLParser
@@ -169,17 +169,24 @@ def github(path, data=None):
 
 
 def notify(title, lines, click=None):
+    """Never raises: a failed alert must not stop a booking from being recorded."""
     text = '\n'.join(lines)
     print(f'== {title}\n{text}', flush=True)
     if REPO and GH_TOKEN:  # a new issue mentioning the owner makes GitHub send an email
-        github('/issues', {'title': f'{title}: {lines[0]}', 'body': text + f'\n\n@{OWNER}'})
+        try:
+            github('/issues', {'title': f'{title}: {lines[0]}', 'body': text + f'\n\n@{OWNER}'})
+        except Exception as e:
+            print('GitHub issue failed:', e, file=sys.stderr, flush=True)
     if TOPIC:  # phone push via the ntfy app
-        req = urllib.request.Request('https://ntfy.sh/' + TOPIC, text.encode(), method='POST')
-        req.add_header('Title', title)
-        req.add_header('Priority', 'high')
-        if click:
-            req.add_header('Click', click)
-        urllib.request.urlopen(req, timeout=30)
+        try:
+            req = urllib.request.Request('https://ntfy.sh/' + TOPIC, text.encode(), method='POST')
+            req.add_header('Title', title)
+            req.add_header('Priority', 'high')
+            if click:
+                req.add_header('Click', click)
+            urllib.request.urlopen(req, timeout=30)
+        except Exception as e:
+            print('ntfy failed:', e, file=sys.stderr, flush=True)
 
 
 def label(c):
@@ -198,8 +205,8 @@ def credentials():
 
 
 def booking_record(state):
-    """{who: {'done': bool, 'waitlist': [course ids]}} from the AUTO-BOOKING issues (or local state)."""
-    rec = {who: {'done': False, 'waitlist': []} for who in PEOPLE}
+    """{who: True if already clicked 'Kostenpflichtig buchen'} from the AUTO-BOOKING issues (or local state)."""
+    rec = {who: False for who in PEOPLE}
     titles = []
     if REPO and GH_TOKEN:
         for page in range(1, 6):
@@ -209,13 +216,9 @@ def booking_record(state):
                 break
     titles += state.get('_bookings', [])
     for t in titles:
-        m = re.match(r'AUTO-BOOKING (\w+): (\w+).*\(id (\d+)\)', t)
-        if not m or m.group(1) not in rec:
-            continue
-        if m.group(2) in ('booked', 'unclear'):
-            rec[m.group(1)]['done'] = True
-        elif m.group(2) == 'waitlist':
-            rec[m.group(1)]['waitlist'].append(m.group(3))
+        m = re.match(r'AUTO-BOOKING (\w+): ', t)
+        if m and m.group(1) in rec:
+            rec[m.group(1)] = True  # after any click on 'Kostenpflichtig buchen': never again
     return rec
 
 
@@ -267,7 +270,7 @@ def empty_basket(s):
 
 
 def book(cid, c, email, password):
-    """Returns 'booked', 'waitlist' or 'unclear' once 'Kostenpflichtig buchen' was clicked."""
+    """Returns 'booked' or 'unclear' once 'Kostenpflichtig buchen' was clicked."""
     s, page = to_summary(cid, c, email, password)
     try:
         result = s.click(page, dict([BOOK]))
@@ -279,10 +282,9 @@ def book(cid, c, email, password):
             return 'unclear'
         raise StopBooking('VHS did not take the booking (no details shown: the repo is public)')
     content = text_of(result)
+    # A real booking's confirmation page also contains the word 'Warteliste', so that word proves nothing.
     if count == 0 and re.search(r'Buchungsbestätigung|erfolgreich|Vielen Dank|gebucht', content, re.I):
-        return 'booked' if 'Warteliste' not in content else 'unclear'
-    if 'Warteliste' in content:
-        return 'waitlist'
+        return 'booked'
     return 'unclear'
 
 
@@ -296,10 +298,9 @@ def auto_book(now, state):
     rec = booking_record(state)
     tries = state.setdefault('_tries', {})
     for who, email, password in people:
-        if rec[who]['done']:
+        if rec[who]:
             continue
-        options = sorted((cid for cid, n in left.items() if n and cid not in rec[who]['waitlist']
-                          and tries.get(f'{who}:{cid}', 0) < 3),
+        options = sorted((cid for cid, n in left.items() if n and tries.get(f'{who}:{cid}', 0) < 3),
                          key=lambda cid: datetime.datetime.strptime(now[cid]['date'], '%d.%m.%Y'))
         if not options:
             continue
@@ -314,8 +315,11 @@ def auto_book(now, state):
             continue
         title = f"AUTO-BOOKING {who}: {status} – {c['date']} {c['district']} (id {cid})"
         state.setdefault('_bookings', []).append(title)
+        saved = json.load(open(STATE)) if os.path.exists(STATE) else {}
+        saved['_bookings'] = state['_bookings']
+        with open(STATE, 'w') as f:
+            json.dump(saved, f, ensure_ascii=False, indent=1, sort_keys=True)
         notify(title, [label(c), {'booked': 'Booked. Check the confirmation e-mail from VHS.',
-                                  'waitlist': 'Only a waiting-list place; the bot keeps looking.',
                                   'unclear': 'Clicked "Kostenpflichtig buchen" but the result is unclear. '
                                              'Check the VHS account; the bot will not book this person again.'}[status], url], url)
         left[cid] -= 1

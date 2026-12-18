@@ -1,6 +1,6 @@
 # VHS Sprachtest watcher
 
-Checks the Berlin VHS course search every 10 minutes for "Sprachtest zur Einbürgerung" dates
+Checks the Berlin VHS course search about once a minute (each run loops for 14 minutes; a new run starts every 10) for "Sprachtest zur Einbürgerung" dates
 and sends a phone alert (ntfy) when a date has free places (a new open date, or a full date that opens up).
 It only notifies; booking is done by hand.
 

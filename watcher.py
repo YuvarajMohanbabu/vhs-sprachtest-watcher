@@ -1,8 +1,8 @@
 """Watch Berlin VHS for 'Sprachtest zur Einbürgerung' dates and push changes to ntfy."""
-import html, json, os, re, sys, urllib.parse, urllib.request, http.cookiejar
+import html, json, os, re, sys, time, urllib.parse, urllib.request, http.cookiejar
 
 BASE = 'https://www.vhsit.berlin.de/VHSKURSE/BusinessPages/'
-TERMS = ['Sprachtest zur Einbürgerung', 'Einbürgerung']
+TERMS = ['Einbürgerung']  # also lists every 'Sprachtest zur Einbürgerung' date
 STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'state.json')
 TOPIC = os.environ.get('NTFY_TOPIC', '')
 REPO = os.environ.get('GITHUB_REPOSITORY', '')
@@ -72,7 +72,7 @@ def label(c):
     return f"{c['date']} {c['district']} – {c['status']}"
 
 
-def main():
+def check():
     now = {}
     for term in TERMS:
         now.update(search(term))
@@ -86,9 +86,25 @@ def main():
         json.dump(now, f, ensure_ascii=False, indent=1, sort_keys=True)
 
 
-if __name__ == '__main__':
-    try:
-        main()
-    except Exception as e:
-        print('check failed:', e, file=sys.stderr)
+def main():
+    # LOOP_SECONDS > 0 keeps checking every INTERVAL seconds, so a run covers the gap until the next one
+    end = time.time() + int(os.environ.get('LOOP_SECONDS', '0'))
+    interval = int(os.environ.get('INTERVAL', '60'))
+    ok = failed = 0
+    while True:
+        try:
+            check()
+            ok += 1
+        except Exception as e:
+            failed += 1
+            print(time.strftime('%H:%M:%S'), 'check failed:', e, file=sys.stderr)
+        if time.time() + interval > end:
+            break
+        time.sleep(interval)
+    print(f'checks ok={ok} failed={failed}')
+    if not ok:
         sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

@@ -10,11 +10,12 @@ concurrency: watch
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: python3 watcher.py
         env:
+          LOOP_SECONDS: '840'  # 14 min of checks once a minute; the next run queues behind it
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Save state

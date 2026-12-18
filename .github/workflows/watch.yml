@@ -26,6 +26,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Save state
         run: |
+          [ -f state.json ] || exit 0
           git add state.json
           git diff --cached --quiet && exit 0
           git -c user.name=watcher -c user.email=watcher@users.noreply.github.com commit -m "state update"

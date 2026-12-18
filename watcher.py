@@ -87,6 +87,9 @@ def check():
 
 
 def main():
+    if os.environ.get('TEST_ALERT') == 'true':  # manual run with 'test' ticked: one alert, no checks
+        notify('TEST Sprachtest alert', ['If you see this, alerts work.', BASE + 'CourseSearch.aspx'], BASE + 'CourseSearch.aspx')
+        return
     # LOOP_SECONDS > 0 keeps checking every INTERVAL seconds, so a run covers the gap until the next one
     end = time.time() + int(os.environ.get('LOOP_SECONDS', '0'))
     interval = int(os.environ.get('INTERVAL', '60'))

@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
+    inputs:
+      test:
+        description: Send one test alert instead of checking
+        type: boolean
+        default: false
 permissions:
   contents: write
   issues: write
@@ -15,6 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 watcher.py
         env:
+          TEST_ALERT: ${{ inputs.test }}
           LOOP_SECONDS: '840'  # 14 min of checks once a minute; the next run queues behind it
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

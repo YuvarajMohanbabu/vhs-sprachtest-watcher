@@ -4,5 +4,6 @@ Checks the Berlin VHS course search every 10 minutes for "Sprachtest zur Einbür
 and sends a phone alert (ntfy) when a date is added, changes status (e.g. belegt → free) or disappears.
 It only notifies; booking is done by hand.
 
-Setup: add two repo secrets, `NTFY_TOPIC` (any hard-to-guess name) and `NOTIFY_EMAIL` (where alerts go),
-then run the workflow once from the Actions tab. Alerts arrive by email from ntfy.sh; the ntfy app is optional.
+Alerts: each change opens an issue in this repo that mentions the owner, so GitHub sends an email.
+Optional phone push: set the secret `NTFY_TOPIC` and subscribe to it in the ntfy app.
+Start: run the workflow once from the Actions tab.

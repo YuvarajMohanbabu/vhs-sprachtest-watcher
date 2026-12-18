@@ -5,7 +5,9 @@ BASE = 'https://www.vhsit.berlin.de/VHSKURSE/BusinessPages/'
 TERMS = ['Sprachtest zur Einbürgerung', 'Einbürgerung']
 STATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'state.json')
 TOPIC = os.environ.get('NTFY_TOPIC', '')
-EMAIL = os.environ.get('NOTIFY_EMAIL', '')
+REPO = os.environ.get('GITHUB_REPOSITORY', '')
+GH_TOKEN = os.environ.get('GITHUB_TOKEN', '')
+OWNER = REPO.split('/')[0]
 
 
 def search(term):
@@ -48,16 +50,18 @@ def parse(page):
 def notify(title, lines, click=None):
     text = '\n'.join(lines)
     print(f'== {title}\n{text}')
-    if not TOPIC:
-        return
-    req = urllib.request.Request('https://ntfy.sh/' + TOPIC, text.encode(), method='POST')
-    req.add_header('Title', title.encode('utf-8').decode('latin-1'))
-    req.add_header('Priority', 'high')
-    if EMAIL:
-        req.add_header('Email', EMAIL)
-    if click:
-        req.add_header('Click', click)
-    urllib.request.urlopen(req, timeout=30)
+    if REPO and GH_TOKEN:  # a new issue mentioning the owner makes GitHub send an email
+        body = json.dumps({'title': f'{title}: {lines[0]}', 'body': text + f'\n\n@{OWNER}'}).encode()
+        req = urllib.request.Request(f'https://api.github.com/repos/{REPO}/issues', body, method='POST')
+        req.add_header('Authorization', 'Bearer ' + GH_TOKEN)
+        req.add_header('Accept', 'application/vnd.github+json')
+        urllib.request.urlopen(req, timeout=30)
+    if TOPIC:  # optional phone push via the ntfy app
+        req = urllib.request.Request('https://ntfy.sh/' + TOPIC, text.encode(), method='POST')
+        req.add_header('Title', title)
+        if click:
+            req.add_header('Click', click)
+        urllib.request.urlopen(req, timeout=30)
 
 
 def label(c):

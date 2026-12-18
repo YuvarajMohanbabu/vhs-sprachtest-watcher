@@ -1,0 +1,24 @@
+name: watch
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: watch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 watcher.py
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          NOTIFY_EMAIL: ${{ secrets.NOTIFY_EMAIL }}
+      - name: Save state
+        run: |
+          git add state.json
+          git diff --cached --quiet && exit 0
+          git -c user.name=watcher -c user.email=watcher@users.noreply.github.com commit -m "state update"
+          git push

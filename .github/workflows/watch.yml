@@ -1,7 +1,7 @@
 name: watch
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/10 5-17 * * *'  # UTC: 06:00-19:00 Berlin in winter (07:00-20:00 from end of March)
   workflow_dispatch:
     inputs:
       test:

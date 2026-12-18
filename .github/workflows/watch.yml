@@ -1,7 +1,7 @@
 name: watch
 on:
   schedule:
-    - cron: '*/10 5-17 * * *'  # UTC: 06:00-19:00 Berlin in winter (07:00-20:00 from end of March)
+    - cron: '7 * * * *'  # backup restart only; each run starts the next one itself
   workflow_dispatch:
     inputs:
       test:
@@ -11,17 +11,23 @@ on:
 permissions:
   contents: write
   issues: write
+  actions: write
 concurrency: watch
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-      - run: python3 watcher.py
+      - name: Check VHS (once a minute, 06:00-19:00 Berlin)
+        timeout-minutes: 20
+        run: |
+          h=$((10#$(TZ=Europe/Berlin date +%H)))
+          if [ "$h" -lt 6 ] || [ "$h" -ge 19 ]; then echo "night, no checks"; exit 0; fi
+          python3 watcher.py
         env:
           TEST_ALERT: ${{ inputs.test }}
-          LOOP_SECONDS: '840'  # 14 min of checks once a minute; the next run queues behind it
+          LOOP_SECONDS: '840'
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Save state
@@ -30,5 +36,19 @@ jobs:
           git add state.json
           git diff --cached --quiet && exit 0
           git -c "user.name=github-actions[bot]" -c "user.email=41898282+github-actions[bot]@users.noreply.github.com" commit -m "state update"
-          git pull --rebase -q  # the repo may have changed during the 14-minute run
+          git pull --rebase -q  # the repo may have changed during the run
           git push
+      - name: Start the next run
+        if: ${{ !cancelled() && inputs.test != true }}
+        run: |
+          h=$((10#$(TZ=Europe/Berlin date +%H)))
+          if [ "$h" -lt 6 ] || [ "$h" -ge 19 ]; then
+            # night: wait until 06:00 Berlin (at most 5 hours per run, the job limit is 6)
+            target=$(TZ=Europe/Berlin date -d 'today 06:00' +%s)
+            [ "$h" -ge 19 ] && target=$(TZ=Europe/Berlin date -d 'tomorrow 06:00' +%s)
+            wait=$(( target - $(date +%s) )); [ "$wait" -gt 18000 ] && wait=18000
+            echo "sleeping $wait s"; sleep "$wait"
+          fi
+          gh workflow run watch.yml --ref main -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

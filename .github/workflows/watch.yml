@@ -8,11 +8,17 @@ on:
         description: Send one test alert instead of checking
         type: boolean
         default: false
+      booking_check:
+        description: Practise the booking with both VHS logins on a full date (books nothing)
+        type: boolean
+        default: false
 permissions:
   contents: write
   issues: write
   actions: write
-concurrency: watch
+concurrency:
+  # manual test runs go alongside the chain, so the chain can't push them out of the queue
+  group: ${{ (inputs.test || inputs.booking_check) && 'manual' || 'watch' }}
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -23,14 +29,21 @@ jobs:
         timeout-minutes: 20
         run: |
           h=$((10#$(TZ=Europe/Berlin date +%H)))
-          if [ "$h" -lt 6 ] || [ "$h" -ge 19 ]; then echo "night, no checks"; exit 0; fi
+          manual=${{ inputs.test == true || inputs.booking_check == true }}
+          if [ "$manual" != true ] && { [ "$h" -lt 6 ] || [ "$h" -ge 19 ]; }; then echo "night, no checks"; exit 0; fi
           python3 watcher.py
         env:
           TEST_ALERT: ${{ inputs.test }}
+          BOOKING_CHECK: ${{ inputs.booking_check }}
+          VHS_EMAIL_WIFE: ${{ secrets.VHS_EMAIL_WIFE }}
+          VHS_PASSWORD_WIFE: ${{ secrets.VHS_PASSWORD_WIFE }}
+          VHS_EMAIL_ME: ${{ secrets.VHS_EMAIL_ME }}
+          VHS_PASSWORD_ME: ${{ secrets.VHS_PASSWORD_ME }}
           LOOP_SECONDS: '840'
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Save state
+        if: ${{ inputs.test != true && inputs.booking_check != true }}
         run: |
           [ -f state.json ] || exit 0
           git add state.json
@@ -39,7 +52,7 @@ jobs:
           git pull --rebase -q  # the repo may have changed during the run
           git push
       - name: Start the next run
-        if: ${{ !cancelled() && inputs.test != true }}
+        if: ${{ !cancelled() && inputs.test != true && inputs.booking_check != true }}
         run: |
           h=$((10#$(TZ=Europe/Berlin date +%H)))
           if [ "$h" -lt 6 ] || [ "$h" -ge 19 ]; then

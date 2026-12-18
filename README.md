@@ -1,7 +1,7 @@
 # VHS Sprachtest watcher
 
 Checks the Berlin VHS course search every 10 minutes for "Sprachtest zur Einbürgerung" dates
-and sends a phone alert (ntfy) when a date is added, changes status (e.g. belegt → free) or disappears.
+and sends a phone alert (ntfy) when a date has free places (a new open date, or a full date that opens up).
 It only notifies; booking is done by hand.
 
 Alerts: each change opens an issue in this repo that mentions the owner, so GitHub sends an email.

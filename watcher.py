@@ -64,6 +64,10 @@ def notify(title, lines, click=None):
         urllib.request.urlopen(req, timeout=30)
 
 
+def is_open(c):
+    return 'belegt' not in c['status'].lower()
+
+
 def label(c):
     return f"{c['date']} {c['district']} – {c['status']}"
 
@@ -72,20 +76,12 @@ def main():
     now = {}
     for term in TERMS:
         now.update(search(term))
-    old = json.load(open(STATE)) if os.path.exists(STATE) else None
-    if old is None:
-        notify('Sprachtest watcher started', [label(c) for c in now.values()] or ['no dates listed'])
-    else:
-        for cid, c in now.items():
+    old = json.load(open(STATE)) if os.path.exists(STATE) else {}
+    for cid, c in now.items():
+        was_open = cid in old and is_open(old[cid])
+        if is_open(c) and not was_open:  # only free places matter; full or removed dates stay silent
             url = BASE + 'CourseDetail.aspx?id=' + cid
-            if cid not in old:
-                notify('NEW Sprachtest date', [label(c), url], url)
-            elif c['status'] != old[cid]['status']:
-                notify('Sprachtest status changed', [f"{c['date']} {c['district']}",
-                       f"{old[cid]['status']} → {c['status']}", url], url)
-        for cid, c in old.items():
-            if cid not in now:
-                notify('Sprachtest date removed', [label(c)])
+            notify('FREE Sprachtest slot', [label(c), url, 'Book: In den Warenkorb, then Zur Kasse gehen'], url)
     with open(STATE, 'w') as f:
         json.dump(now, f, ensure_ascii=False, indent=1, sort_keys=True)
 

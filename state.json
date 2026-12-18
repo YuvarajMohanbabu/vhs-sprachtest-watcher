@@ -2,21 +2,27 @@
  "818654": {
   "date": "15.01.2027",
   "district": "Spandau",
+  "hint": "Aufnahme in Warteliste möglich",
   "number": "Sp4.003.01F-27",
+  "places": "belegt",
   "status": "belegt / Aufnahme in Warteliste möglich",
   "time": "08:00 Uhr"
  },
  "818967": {
   "date": "29.01.2027",
   "district": "Spandau",
+  "hint": "Aufnahme in Warteliste möglich",
   "number": "Sp4.003.02F-27",
+  "places": "belegt",
   "status": "belegt / Aufnahme in Warteliste möglich",
   "time": "08:00 Uhr"
  },
  "823601": {
   "date": "08.01.2027",
   "district": "Steglitz-Zehlendorf",
+  "hint": "Aufnahme in Warteliste möglich",
   "number": "SZ880-2027-01p",
+  "places": "belegt",
   "status": "belegt / Aufnahme in Warteliste möglich",
   "time": "13:30 Uhr"
  }
